@@ -1,0 +1,15 @@
+
+# Archivos compilados de Java
+*.class
+
+# Archivos temporales
+*.log
+*.tmp
+Lexer.java~
+
+# Configuración local de VS Code
+.vscode/
+
+# Sistema operativo
+Thumbs.db
+.DS_Store

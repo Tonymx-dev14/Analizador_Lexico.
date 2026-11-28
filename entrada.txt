@@ -1,0 +1,7 @@
+NUM edad;
+
+NUM edad;
+
+edad = 9.5;
+
+altura = 1.75;

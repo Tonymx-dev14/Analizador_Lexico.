@@ -1,0 +1,354 @@
+
+import java.util.*;
+
+parser code {:
+    public static NodoAST raizAST;
+    public static Map<String, String> tablaSimbolos = new LinkedHashMap<>();
+
+    public static List<String> erroresSemanticos = new ArrayList<>();
+    public static List<String> reglasSintacticas = new ArrayList<>();
+    public static List<String[]> resultadosSemanticos = new ArrayList<>();
+
+    public static void inicializar() {
+        raizAST = new NodoAST("PROGRAMA", "programa");
+        tablaSimbolos.clear();
+        erroresSemanticos.clear();
+        reglasSintacticas.clear();
+        resultadosSemanticos.clear();
+    }
+
+    public static void registrarRegla(String regla) {
+        reglasSintacticas.add(regla);
+    }
+
+    public static void registrarSemantica(
+        String regla, String expresion, String resultado, String observacion
+    ) {
+        resultadosSemanticos.add(
+            new String[]{regla, expresion, resultado, observacion}
+        );
+    }
+
+    public static void declarar(String nombre, String tipo) {
+        if (tablaSimbolos.containsKey(nombre)) {
+            String error = "La variable '" + nombre + "' ya fue declarada.";
+            erroresSemanticos.add(error);
+            registrarSemantica(
+                "Declaración de variables", nombre, "ERROR", error
+            );
+        } else {
+            tablaSimbolos.put(nombre, tipo);
+            registrarSemantica(
+                "Declaración de variables", nombre,
+                "CORRECTO", "Variable declarada como " + tipo
+            );
+        }
+    }
+
+    public static String tipoVariable(String nombre) {
+        if (!tablaSimbolos.containsKey(nombre)) {
+            String error = "La variable '" + nombre + "' no ha sido declarada.";
+            erroresSemanticos.add(error);
+            registrarSemantica(
+                "Variable declarada", nombre, "ERROR", error
+            );
+            return "ERROR";
+        }
+
+        registrarSemantica(
+            "Consulta de tipo", nombre, "CORRECTO",
+            "Tipo identificado: " + tablaSimbolos.get(nombre)
+        );
+
+        return tablaSimbolos.get(nombre);
+    }
+
+    public static void validarAsignacion(String nombre, String tipoExpresion) {
+        if (!tablaSimbolos.containsKey(nombre)) {
+            String error = "No se puede asignar a '" + nombre +
+                "' porque no ha sido declarada.";
+
+            erroresSemanticos.add(error);
+            registrarSemantica(
+                "Variable declarada", nombre, "ERROR", error
+            );
+            return;
+        }
+
+        String tipoVariable = tablaSimbolos.get(nombre);
+
+        if (tipoExpresion.equals("ERROR")) {
+            registrarSemantica(
+                "Compatibilidad de tipos", nombre,
+                "ERROR", "La expresión contiene errores"
+            );
+            return;
+        }
+
+        if (tipoVariable.equals("NUM") && tipoExpresion.equals("DEC")) {
+            String error = "Incompatibilidad de tipos: no se puede asignar DEC a NUM en '" +
+                nombre + "'.";
+
+            erroresSemanticos.add(error);
+            registrarSemantica(
+                "Compatibilidad de tipos", nombre, "ERROR", error
+            );
+        } else {
+            registrarSemantica(
+                "Compatibilidad de tipos", nombre, "CORRECTO",
+                "Asignación compatible: " + tipoVariable + " <- " + tipoExpresion
+            );
+        }
+    }
+
+    public static String combinarTipos(String tipo1, String tipo2) {
+        if (tipo1.equals("ERROR") || tipo2.equals("ERROR")) {
+            registrarSemantica(
+                "Compatibilidad de operandos", tipo1 + " + " + tipo2,
+                "ERROR", "La expresión contiene operandos inválidos"
+            );
+            return "ERROR";
+        }
+
+        String resultado = (tipo1.equals("DEC") || tipo2.equals("DEC"))
+            ? "DEC" : "NUM";
+
+        registrarSemantica(
+            "Compatibilidad de operandos", tipo1 + " y " + tipo2,
+            "CORRECTO", "Tipo resultante: " + resultado
+        );
+
+        return resultado;
+    }
+
+    public static void validarComparacion(String tipo1, String tipo2) {
+        if (tipo1.equals("ERROR") || tipo2.equals("ERROR")) {
+            return;
+        }
+
+        if (!esNumerico(tipo1) || !esNumerico(tipo2)) {
+            String error = "Comparación entre tipos incompatibles.";
+            erroresSemanticos.add(error);
+            registrarSemantica(
+                "Comparación numérica", tipo1 + " y " + tipo2,
+                "ERROR", error
+            );
+        } else {
+            registrarSemantica(
+                "Comparación numérica", tipo1 + " y " + tipo2,
+                "CORRECTO", "Ambos operandos son numéricos"
+            );
+        }
+    }
+
+    public static boolean esNumerico(String tipo) {
+        return tipo.equals("NUM") || tipo.equals("DEC");
+    }
+:};
+
+terminal IF, ELSE, NUM, DEC;
+
+terminal String ID;
+terminal Integer VAL_NUM;
+terminal Double VAL_DEC;
+
+terminal GE, LE, EQ, NE, GT, LT;
+terminal PLUS, MINUS, TIMES, DIVIDE;
+terminal ASSIGN, SEMI;
+terminal LPAREN, RPAREN, LBRACE, RBRACE;
+terminal ERROR;
+
+non terminal NodoAST programa;
+non terminal NodoAST instrucciones;
+non terminal NodoAST instruccion;
+non terminal NodoAST declaracion;
+non terminal NodoAST asignacion;
+non terminal NodoAST condicional;
+non terminal NodoAST bloque;
+non terminal NodoAST expresion;
+non terminal NodoAST condicion;
+
+non terminal String tipo;
+non terminal String comparador;
+
+precedence left PLUS, MINUS;
+precedence left TIMES, DIVIDE;
+
+
+start with programa;
+
+programa ::= instrucciones:i
+             {:
+                 parser.registrarRegla("programa -> instrucciones");
+                 parser.raizAST.agregarHijo(i);
+                 RESULT = parser.raizAST;
+             :};
+
+instrucciones ::= instrucciones:lista instruccion:inst
+                  {:
+                      parser.registrarRegla("instrucciones -> instrucciones instruccion");
+                      lista.agregarHijo(inst);
+                      RESULT = lista;
+                  :}
+                | instruccion:inst
+                  {:
+                      parser.registrarRegla("instrucciones -> instruccion");
+                      NodoAST lista = new NodoAST("INSTRUCCIONES", "");
+                      lista.agregarHijo(inst);
+                      RESULT = lista;
+                  :};
+
+instruccion ::= declaracion:d
+                {: 
+                    parser.registrarRegla("instruccion -> declaracion");
+                    RESULT = d;
+                :}
+              | asignacion:a
+                {: 
+                    parser.registrarRegla("instruccion -> asignacion");
+                    RESULT = a;
+                :}
+              | condicional:c
+                {: 
+                    parser.registrarRegla("instruccion -> condicional");
+                    RESULT = c;
+                :};
+
+tipo ::= NUM
+         {: RESULT = "NUM"; parser.registrarRegla("tipo -> NUM"); :}
+       | DEC
+         {: RESULT = "DEC"; parser.registrarRegla("tipo -> DEC"); :};
+
+declaracion ::= tipo:t ID:id SEMI
+                {:
+                    parser.registrarRegla("declaracion -> tipo ID SEMI");
+                    parser.declarar(id, t);
+
+                    NodoAST nodo = new NodoAST("DECLARACION", id, t);
+                    RESULT = nodo;
+                :};
+
+asignacion ::= ID:id ASSIGN expresion:e SEMI
+               {:
+                   parser.registrarRegla("asignacion -> ID ASSIGN expresion SEMI");
+                   parser.validarAsignacion(id, e.tipoDato);
+
+                   NodoAST nodo = new NodoAST("ASIGNACION", id);
+                   nodo.agregarHijo(e);
+                   RESULT = nodo;
+               :};
+
+condicional ::= IF LPAREN condicion:c RPAREN bloque:b
+                {:
+                    parser.registrarRegla("condicional -> IF condicion bloque");
+
+                    NodoAST nodo = new NodoAST("IF", "IF");
+                    nodo.agregarHijo(c);
+                    nodo.agregarHijo(b);
+                    RESULT = nodo;
+                :}
+              | IF LPAREN condicion:c RPAREN bloque:b ELSE bloque:be
+                {:
+                    parser.registrarRegla("condicional -> IF condicion bloque ELSE bloque");
+
+                    NodoAST nodo = new NodoAST("IF_ELSE", "IF ELSE");
+                    nodo.agregarHijo(c);
+                    nodo.agregarHijo(b);
+                    nodo.agregarHijo(be);
+                    RESULT = nodo;
+                :};
+
+bloque ::= LBRACE instrucciones:i RBRACE
+           {:
+               parser.registrarRegla("bloque -> { instrucciones }");
+
+               NodoAST nodo = new NodoAST("BLOQUE", "");
+               nodo.agregarHijo(i);
+               RESULT = nodo;
+           :}
+         | LBRACE RBRACE
+           {:
+               parser.registrarRegla("bloque -> { }");
+               RESULT = new NodoAST("BLOQUE", "vacío");
+           :};
+
+condicion ::= expresion:e1 comparador:op expresion:e2
+              {:
+                  parser.registrarRegla("condicion -> expresion comparador expresion");
+                  parser.validarComparacion(e1.tipoDato, e2.tipoDato);
+
+                  NodoAST nodo = new NodoAST("COMPARACION", op);
+                  nodo.agregarHijo(e1);
+                  nodo.agregarHijo(e2);
+                  RESULT = nodo;
+              :};
+
+comparador ::= GE {: RESULT = ">="; :}
+             | LE {: RESULT = "<="; :}
+             | EQ {: RESULT = "=="; :}
+             | NE {: RESULT = "!="; :}
+             | GT {: RESULT = ">"; :}
+             | LT {: RESULT = "<"; :};
+
+expresion ::= expresion:e1 PLUS expresion:e2
+              {:
+                  parser.registrarRegla("expresion -> expresion + expresion");
+
+                  NodoAST nodo = new NodoAST("OPERACION", "+",
+                      parser.combinarTipos(e1.tipoDato, e2.tipoDato));
+                  nodo.agregarHijo(e1);
+                  nodo.agregarHijo(e2);
+                  RESULT = nodo;
+              :}
+            | expresion:e1 MINUS expresion:e2
+              {:
+                  parser.registrarRegla("expresion -> expresion - expresion");
+
+                  NodoAST nodo = new NodoAST("OPERACION", "-",
+                      parser.combinarTipos(e1.tipoDato, e2.tipoDato));
+                  nodo.agregarHijo(e1);
+                  nodo.agregarHijo(e2);
+                  RESULT = nodo;
+              :}
+            | expresion:e1 TIMES expresion:e2
+              {:
+                  parser.registrarRegla("expresion -> expresion * expresion");
+
+                  NodoAST nodo = new NodoAST("OPERACION", "*",
+                      parser.combinarTipos(e1.tipoDato, e2.tipoDato));
+                  nodo.agregarHijo(e1);
+                  nodo.agregarHijo(e2);
+                  RESULT = nodo;
+              :}
+            | expresion:e1 DIVIDE expresion:e2
+              {:
+                  parser.registrarRegla("expresion -> expresion / expresion");
+
+                  NodoAST nodo = new NodoAST("OPERACION", "/",
+                      parser.combinarTipos(e1.tipoDato, e2.tipoDato));
+                  nodo.agregarHijo(e1);
+                  nodo.agregarHijo(e2);
+                  RESULT = nodo;
+              :}
+            | LPAREN expresion:e RPAREN
+              {:
+                  parser.registrarRegla("expresion -> ( expresion )");
+                  RESULT = e;
+              :}
+            | ID:id
+              {:
+                  parser.registrarRegla("expresion -> ID");
+
+                  String tipoVariable = parser.tipoVariable(id);
+                  RESULT = new NodoAST("IDENTIFICADOR", id, tipoVariable);
+              :}
+            | VAL_NUM:n
+              {:
+                  parser.registrarRegla("expresion -> VAL_NUM");
+                  RESULT = new NodoAST("NUMERO", n.toString(), "NUM");
+              :}
+            | VAL_DEC:n
+              {:
+                  parser.registrarRegla("expresion -> VAL_DEC");
+                  RESULT = new NodoAST("NUMERO", n.toString(), "DEC");
+              :};
